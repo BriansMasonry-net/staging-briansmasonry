@@ -194,6 +194,16 @@ for (const f of walk(dist)) {
       fails.push([rel, `link to ${href} contains only a decorative image — no accessible name`]);
     }
   }
+
+  /* Every click-to-call link must carry the country code and the business's
+     one number, written one way. The header and thank-you page once used a
+     bare tel:4162444113 while the footer used the +1 form, so the same page
+     offered two different dial strings for one number. */
+  const tels = new Set([...html.matchAll(/href\s*=\s*["'](tel:[^"']*)["']/gi)].map((m) => m[1]));
+  for (const t of tels) {
+    if (!/^tel:\+/.test(t)) fails.push([rel, `tel: link without +country code — ${t}`]);
+  }
+  if (tels.size > 1) fails.push([rel, `${tels.size} different tel: hrefs on one page — ${[...tels].join(', ')}`]);
 }
 
 /* The sitemap must exist and must list only addresses this build produced. */
