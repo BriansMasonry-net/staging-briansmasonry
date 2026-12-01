@@ -83,9 +83,13 @@ export const business = {
 
 export const site = {
   siteUrl,
-  /* 1882x1162 — comfortably over the 1200x630 that Facebook, LinkedIn and
-     X want. Verified 200 on the live host. */
-  defaultOgImage: `${IMAGE_HOST}/2025/01/Brians-Masonry-Home-Page-Banner.webp`,
+  /* public/og-image.jpg: a 1200x630 JPEG cut for share cards, served from
+     this origin. It was ported in with the favicons on 2026-09-09 but never
+     wired up, so every page shared the 1882x1162 banner WebP instead — the
+     wrong shape for a 1.91:1 large card (cropped top and bottom), and a
+     format some link-preview fetchers (messaging apps, older LinkedIn) skip,
+     leaving the card with no picture. Same address the production site uses. */
+  defaultOgImage: `${siteUrl}/og-image.jpg`,
   logo: `${IMAGE_HOST}/2024/12/Brians-Masonry-Logo-Only0-e1737996026967.webp`,
   locale: 'en_CA',
   twitterCard: 'summary_large_image',
