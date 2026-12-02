@@ -74,17 +74,15 @@ const ogEntry = ogKey ? (manifest as Record<string, { w: number; h: number }>)[o
 const ogExt = ogImage.split('?')[0].split('.').pop()?.toLowerCase();
 const ogMime = ({ webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' } as Record<string, string>)[ogExt ?? ''];
 
-/* Every page gets the business and the website; page-specific nodes stack on
-   top and reference the business by @id rather than repeating it. */
-const graph = { '@context': 'https://schema.org', '@graph': [businessNode, websiteNode, ...schema] };
+/* One @graph per page: the business, the website, this WebPage, and the
+   page-specific nodes. The WebPage used to be a second, separate ld+json
+   block, so its isPartOf/about pointers crossed block boundaries and nothing
+   tied it to the page's BreadcrumbList. In one graph every {"@id"} reference
+   resolves inside the same block, and the page names its own breadcrumb
+   trail — bin/check-seo.mjs fails the build on any reference that does not. */
+const breadcrumbNode = schema.find((n) => n['@type'] === 'BreadcrumbList');
 
-/* Serialised with JSON.stringify, never by hand. A literal newline inside a
-   JSON string literal makes Google discard the entire block, silently, and a
-   presence check still passes on it. bin/check-seo.mjs re-parses what we emit. */
-const jsonld = JSON.stringify(graph);
-
-const webPage = JSON.stringify({
-  '@context': 'https://schema.org',
+const webPageNode = {
   '@type': 'WebPage',
   '@id': canonical,
   url: canonical,
@@ -94,7 +92,18 @@ const webPage = JSON.stringify({
   about: { '@id': businessId },
   inLanguage: 'en-CA',
   primaryImageOfPage: ogImage,
-});
+  ...(breadcrumbNode?.['@id'] ? { breadcrumb: { '@id': breadcrumbNode['@id'] } } : {}),
+};
+
+const graph = {
+  '@context': 'https://schema.org',
+  '@graph': [businessNode, websiteNode, webPageNode, ...schema],
+};
+
+/* Serialised with JSON.stringify, never by hand. A literal newline inside a
+   JSON string literal makes Google discard the entire block, silently, and a
+   presence check still passes on it. bin/check-seo.mjs re-parses what we emit. */
+const jsonld = JSON.stringify(graph);
 ---
 <title>{title}</title>
 <meta name="description" content={description} />
@@ -125,4 +134,3 @@ const webPage = JSON.stringify({
 {site.verification.map((v) => <meta name={v.name} content={v.content} />)}
 
 <script type="application/ld+json" is:inline set:html={jsonld} />
-<script type="application/ld+json" is:inline set:html={webPage} />
