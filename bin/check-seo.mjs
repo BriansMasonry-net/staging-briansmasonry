@@ -139,6 +139,23 @@ for (const f of walk(dist)) {
       for (const n of nodes) {
         if (!n['@type']) fails.push([rel, 'JSON-LD node with no @type']);
       }
+      /* A {"@id": ...} pointer is only as good as the node it points at. Every
+         reference must resolve to a node defined in the same block, or a
+         parser that reads the block on its own sees a dangling link. */
+      const ids = new Set(nodes.map((n) => n['@id']).filter(Boolean));
+      const refs = [];
+      const walk = (v) => {
+        if (Array.isArray(v)) return v.forEach(walk);
+        if (v && typeof v === 'object') {
+          const keys = Object.keys(v);
+          if (keys.length === 1 && keys[0] === '@id') refs.push(v['@id']);
+          else keys.forEach((k) => walk(v[k]));
+        }
+      };
+      nodes.forEach((n) => Object.entries(n).forEach(([k, v]) => k !== '@id' && walk(v)));
+      for (const r of refs) {
+        if (!ids.has(r)) fails.push([rel, `JSON-LD references ${r}, which is not defined in the same block`]);
+      }
     } catch (e) {
       fails.push([rel, `JSON-LD does not parse — ${e.message}`]);
     }
