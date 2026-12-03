@@ -52,6 +52,22 @@ const attr = (html, re) => {
   return m ? decode(m[1]).trim() : null;
 };
 
+const SITE = 'https://briansmasonry.net';
+
+/* Pixel size from a PNG IHDR or a JPEG SOF marker; null for anything else. */
+const imageSize = (b) => {
+  if (b.length > 24 && b.readUInt32BE(0) === 0x89504e47) return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
+  for (let i = 2; i + 9 < b.length; ) {
+    if (b[i] !== 0xff) return null;
+    const m = b[i + 1];
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc)
+      return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) };
+    i += 2 + b.readUInt16BE(i + 2);
+  }
+  return null;
+};
+
 const TITLE = /<title[^>]*>([\s\S]*?)<\/title>/i;
 const DESC = /<meta[^>]+name="description"[^>]+content="([^"]*)"/i;
 const CANON = /<link[^>]+rel="canonical"[^>]+href="([^"]*)"/i;
@@ -74,6 +90,7 @@ const warns = [];
 let pages = 0;
 let ldBlocks = 0;
 let alt = 0;
+let decorative = 0;
 let noalt = 0;
 let h1Total = 0;
 
@@ -116,6 +133,29 @@ for (const f of walk(dist)) {
     if (!canon.endsWith('/')) fails.push([rel, `canonical has no trailing slash — ${canon}`]);
     if (canonicals.has(canon)) fails.push([rel, `duplicate canonical — ${canon}`]);
     canonicals.add(canon);
+    /* A share card that points somewhere other than the canonical splits
+       likes and shares between two addresses. */
+    const ogUrl = attr(html, meta('og:url'));
+    if (ogUrl && ogUrl !== canon) fails.push([rel, `og:url ${ogUrl} does not match canonical ${canon}`]);
+  }
+
+  /* og:image dimensions, when given, must come as a numeric pair. */
+  const ogW = attr(html, meta('og:image:width'));
+  const ogH = attr(html, meta('og:image:height'));
+  if ((ogW || ogH) && !(/^\d+$/.test(ogW ?? '') && /^\d+$/.test(ogH ?? '')))
+    fails.push([rel, `og:image:width/height must both be whole numbers — got ${ogW} x ${ogH}`]);
+
+  /* A share image served from this build must declare its size, and the size
+     must be the file's real one. Read from the JPEG/PNG header in dist/, so a
+     hand-typed width/height (seo.config.ts defaultOgImageSize) cannot drift
+     from the picture it describes. */
+  const ogImg = attr(html, meta('og:image'));
+  if (ogImg?.startsWith(`${SITE}/`)) {
+    const file = join(dist, decodeURIComponent(ogImg.slice(SITE.length + 1)));
+    const size = existsSync(file) ? imageSize(readFileSync(file)) : null;
+    if (!size) fails.push([rel, `og:image ${ogImg} — no such JPEG/PNG in this build`]);
+    else if (ogW !== String(size.w) || ogH !== String(size.h))
+      fails.push([rel, `og:image:width/height ${ogW} x ${ogH} — the file is ${size.w} x ${size.h}`]);
   }
 
   /* Duplicate titles and descriptions across pages are the classic thin-site
@@ -139,14 +179,77 @@ for (const f of walk(dist)) {
       for (const n of nodes) {
         if (!n['@type']) fails.push([rel, 'JSON-LD node with no @type']);
       }
+      /* A {"@id": ...} pointer is only as good as the node it points at. Every
+         reference must resolve to a node defined in the same block, or a
+         parser that reads the block on its own sees a dangling link. */
+      const ids = new Set(nodes.map((n) => n['@id']).filter(Boolean));
+      const refs = [];
+      const walk = (v) => {
+        if (Array.isArray(v)) return v.forEach(walk);
+        if (v && typeof v === 'object') {
+          const keys = Object.keys(v);
+          if (keys.length === 1 && keys[0] === '@id') refs.push(v['@id']);
+          else keys.forEach((k) => walk(v[k]));
+        }
+      };
+      nodes.forEach((n) => Object.entries(n).forEach(([k, v]) => k !== '@id' && walk(v)));
+      for (const r of refs) {
+        if (!ids.has(r)) fails.push([rel, `JSON-LD references ${r}, which is not defined in the same block`]);
+      }
     } catch (e) {
       fails.push([rel, `JSON-LD does not parse — ${e.message}`]);
     }
   }
 
+  /* Three kinds of <img>, not two. Astro renders alt="" as a bare `alt`
+     attribute (valid HTML, identical meaning), so the old test — "has a
+     non-empty alt value" — counted every decorative hero slide as missing its
+     alt and the lint warned about four images that were correct. Now:
+       alt="text"          described
+       alt / alt=""        decorative, deliberately silent to screen readers
+       no alt attribute    a failure — the screen reader reads the file name,
+                           and Google gets no description of the image */
   for (const img of html.matchAll(/<img\b[^>]*>/gi)) {
-    /\salt\s*=\s*["'][^"']+["']/i.test(img[0]) ? alt++ : noalt++;
+    const tag = img[0];
+    if (/\salt\s*=\s*(["'])(?!\1)[\s\S]*?\1/i.test(tag) && !/\salt\s*=\s*(["'])\s*\1/i.test(tag)) alt++;
+    else if (/\salt(?=[\s>\/=])/i.test(tag)) decorative++;
+    else {
+      noalt++;
+      const src = (tag.match(/\ssrc\s*=\s*["']([^"']+)["']/i) ?? [])[1] ?? '(no src)';
+      fails.push([rel, `<img> has no alt attribute — ${src}`]);
+    }
+    /* A file slug ("chimney-new", "trowel-1") is not alt text: a screen reader
+       reads it aloud and image search learns nothing from it. Lowercase,
+       hyphen-joined, no spaces is the shape WordPress leaves behind. */
+    const a = img[0].match(/\salt\s*=\s*"([^"]*)"/i)?.[1];
+    if (a && /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/.test(a))
+      fails.push([rel, `<img> alt looks like a filename — "${a}"`]);
   }
+
+  /* A link whose only content is a decorative image has no accessible name:
+     a screen reader announces it as "link" and nothing else, and the target
+     gets no anchor text. Either the image needs alt text or the link needs an
+     aria-label. */
+  for (const a of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const [, attrs, inner] = a;
+    if (!/<img\b/i.test(inner) || /\saria-label(ledby)?\s*=/i.test(attrs)) continue;
+    const text = inner.replace(/<img\b[^>]*>/gi, '').replace(/<[^>]+>/g, '').trim();
+    const imgAlts = [...inner.matchAll(/<img\b[^>]*>/gi)].map((m) => (m[0].match(/\salt\s*=\s*["']([^"']*)["']/i) ?? [])[1] ?? '');
+    if (!text && !imgAlts.some((v) => v.trim())) {
+      const href = (attrs.match(/\shref\s*=\s*["']([^"']*)["']/i) ?? [])[1] ?? '(no href)';
+      fails.push([rel, `link to ${href} contains only a decorative image — no accessible name`]);
+    }
+  }
+
+  /* Every click-to-call link must carry the country code and the business's
+     one number, written one way. The header and thank-you page once used a
+     bare tel:4162444113 while the footer used the +1 form, so the same page
+     offered two different dial strings for one number. */
+  const tels = new Set([...html.matchAll(/href\s*=\s*["'](tel:[^"']*)["']/gi)].map((m) => m[1]));
+  for (const t of tels) {
+    if (!/^tel:\+/.test(t)) fails.push([rel, `tel: link without +country code — ${t}`]);
+  }
+  if (tels.size > 1) fails.push([rel, `${tels.size} different tel: hrefs on one page — ${[...tels].join(', ')}`]);
 }
 
 /* The sitemap must exist and must list only addresses this build produced. */
@@ -158,6 +261,14 @@ if (!existsSync(sitemapIndex)) {
   for (const f of readdirSync(dist).filter((n) => /^sitemap-\d+\.xml$/.test(n))) {
     const xml = readFileSync(join(dist, f), 'utf8');
     sitemapUrls.push(...[...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]));
+    /* A lastmod stamped at build time claims every page changed on every
+       deploy, which teaches crawlers to ignore the field. None is emitted
+       (astro.config.mjs); if one comes back it must be a real edit date,
+       i.e. not today's build date on every entry. */
+    const mods = [...xml.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1].slice(0, 10));
+    const today = new Date().toISOString().slice(0, 10);
+    if (mods.length > 1 && mods.every((d) => d === today))
+      fails.push([f, `every <lastmod> is the build date (${today}) — a build-time stamp, not an edit date`]);
   }
   for (const u of sitemapUrls) {
     if (!canonicals.has(u)) fails.push(['sitemap', `lists ${u}, which no page canonicalises to`]);
@@ -171,8 +282,45 @@ if (!existsSync(sitemapIndex)) {
   }
 }
 
+/* Internal links must land. Every same-site <a href> — relative, or absolute
+   on https://briansmasonry.net — has to resolve to a page or file this build
+   produced (or an on-demand route under /api/ or /admin/), and any #fragment
+   has to match an id on the target page. The header and footer repeat their
+   links on every page and the nav uses /#About and /#Services jump links, so
+   one renamed section id or retired page breaks a link on all six pages at
+   once, and nothing else here would notice. Image hosts and other origins are
+   out of scope: they are not built here. */
+const pageIds = new Map();
+const pageLinks = [];
+for (const f of walk(dist)) {
+  const rel = f.slice(dist.length + 1).split(sep).join('/');
+  const path = '/' + rel.replace(/index\.html$/, '');
+  const html = readFileSync(f, 'utf8');
+  pageIds.set(path, new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => decode(m[1]))));
+  for (const m of html.matchAll(/<a\b[^>]*\shref="([^"]*)"/gi)) pageLinks.push([rel, path, decode(m[1])]);
+}
+let internalLinks = 0;
+for (const [rel, from, href] of pageLinks) {
+  let target = href;
+  if (target.startsWith('https://briansmasonry.net')) target = target.slice('https://briansmasonry.net'.length) || '/';
+  else if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('//')) continue;
+  internalLinks++;
+  const [pathAndQuery, frag] = target.split('#');
+  const path = (pathAndQuery.split('?')[0] || from);
+  if (/^\/(api|admin)\//.test(path)) continue;
+  const resolved = path.startsWith('/') ? path : new URL(path, `https://x${from}`).pathname;
+  const isPage = pageIds.has(resolved);
+  if (!isPage && !existsSync(join(dist, decodeURIComponent(resolved)))) {
+    fails.push([rel, `internal link to ${href} — no such page or file in this build`]);
+    continue;
+  }
+  if (frag && isPage && !pageIds.get(resolved).has(frag)) {
+    fails.push([rel, `internal link to ${href} — no id="${frag}" on ${resolved}`]);
+  }
+}
+
 if (!existsSync(join(dist, 'robots.txt'))) fails.push(['robots.txt', 'not present in dist/']);
-if (noalt) warns.push(`${noalt} <img> without alt text — empty alt="" is correct for decorative images only`);
+if (decorative) warns.push(`${decorative} decorative <img> (empty alt) — correct only for images that carry no information`);
 
 const p = (l, n) => console.log(`  ${String(l).padEnd(32, '.')} ${n}`);
 console.log('\nSEO LINT\n');
@@ -180,8 +328,10 @@ p('pages', pages);
 p('JSON-LD blocks', ldBlocks);
 p('H1 elements', h1Total);
 p('sitemap addresses', sitemapUrls.length);
-p('images with alt', alt);
-p('images without alt', noalt);
+p('internal links checked', internalLinks);
+p('images with alt text', alt);
+p('decorative images (alt="")', decorative);
+p('images missing alt', noalt);
 p('failures', fails.length);
 
 if (warns.length) {

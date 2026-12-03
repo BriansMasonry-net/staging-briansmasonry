@@ -57,17 +57,20 @@ export const business = {
   /* Footer: "Monday - Friday 8 AM - 10 PM" */
   hours: [{ days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], opens: '08:00', closes: '22:00' }],
   foundingBlurb: 'over 20 years',
-  /* The four HomeStars badges on the homepage. Factual, so safe as `award`. */
+  /* The three HomeStars "Best of" badges on the homepage. Factual, so safe as
+     `award`. The fourth homepage badge, "HomeStars verified", is a profile
+     verification status, not an award, so it is not claimed as one here. */
   awards: [
     'HomeStars Best of Award Winner 2024',
     'HomeStars Best of Award Winner 2023',
     'HomeStars Best of Award Winner 2022',
-    'HomeStars Verified',
   ],
-  areaServed: [
-    'Toronto', 'York', 'North York', 'Etobicoke', 'Scarborough', 'East York',
-    'Mississauga', 'Brampton', 'Vaughan', 'Markham', 'Richmond Hill', 'Oakville',
-  ],
+  /* Only places the site itself names: York (address, About Us), and
+     Toronto, Etobicoke and Mississauga (chimney page closing CTA). The
+     earlier list also claimed North York, Scarborough, East York, Brampton,
+     Vaughan, Markham, Richmond Hill and Oakville, none of which appear on
+     any page; add them back only when the client confirms them on-page. */
+  areaServed: ['Toronto', 'York', 'Etobicoke', 'Mississauga'],
 };
 
 /* NOTE — deliberately absent: aggregateRating and Review.
@@ -80,9 +83,19 @@ export const business = {
 
 export const site = {
   siteUrl,
-  /* 1882x1162 — comfortably over the 1200x630 that Facebook, LinkedIn and
-     X want. Verified 200 on the live host. */
-  defaultOgImage: `${IMAGE_HOST}/2025/01/Brians-Masonry-Home-Page-Banner.webp`,
+  /* public/og-image.jpg: a 1200x630 JPEG cut for share cards, served from
+     this origin. It was ported in with the favicons on 2026-09-09 but never
+     wired up, so every page shared the 1882x1162 banner WebP instead — the
+     wrong shape for a 1.91:1 large card (cropped top and bottom), and a
+     format some link-preview fetchers (messaging apps, older LinkedIn) skip,
+     leaving the card with no picture. Same address the production site uses. */
+  defaultOgImage: `${siteUrl}/og-image.jpg`,
+  /* Its pixel size and a description of what it shows. The image is served
+     from public/, not the Backblaze manifest, so Seo.astro cannot look its
+     size up there; bin/check-seo.mjs reads the built file's JPEG header and
+     fails the build if these numbers ever stop matching it. */
+  defaultOgImageSize: { w: 1200, h: 630 },
+  defaultOgImageAlt: 'Stone-clad house with arched windows and turrets, lit up at dusk',
   logo: `${IMAGE_HOST}/2024/12/Brians-Masonry-Logo-Only0-e1737996026967.webp`,
   locale: 'en_CA',
   twitterCard: 'summary_large_image',

@@ -14,7 +14,8 @@
       quietly without metadata. A build that fails loudly beats a page that
       ships silently wrong.
    --------------------------------------------------------------------------- */
-import site, { robotsDirective, businessNode, websiteNode, businessId } from '../../seo.config';
+import site, { robotsDirective, businessNode, websiteNode, businessId, IMAGE_HOST } from '../../seo.config';
+import manifest from '../data/image-manifest.json';
 
 export interface Props {
   title: string;
@@ -62,17 +63,31 @@ if (description.length > 160) fail(`description is ${description.length} chars, 
 
 if (!/^https?:\/\//.test(ogImage)) fail(`ogImage must be an absolute URL — got "${ogImage}"`);
 
-/* Every page gets the business and the website; page-specific nodes stack on
-   top and reference the business by @id rather than repeating it. */
-const graph = { '@context': 'https://schema.org', '@graph': [businessNode, websiteNode, ...schema] };
+/* og:image:width / height / type. Without the dimensions, Facebook and
+   LinkedIn cannot lay out the large share card until they have fetched and
+   measured the image, so the first share of a page often shows no picture.
+   The numbers come from the same image manifest Img.astro uses (what
+   WordPress recorded for each upload), never typed by hand. An image outside
+   the manifest simply goes out without them, as before. */
+const ogKey = ogImage.startsWith(`${IMAGE_HOST}/`) ? ogImage.slice(IMAGE_HOST.length + 1) : null;
+const ogEntry = ogKey
+  ? (manifest as Record<string, { w: number; h: number }>)[ogKey]
+  : ogImage === site.defaultOgImage ? site.defaultOgImageSize : undefined;
+/* The alt text describes the picture, not the page; the page title is only the
+   fallback for a page-specific image that has no description of its own. */
+const ogAlt = ogImage === site.defaultOgImage ? site.defaultOgImageAlt : title;
+const ogExt = ogImage.split('?')[0].split('.').pop()?.toLowerCase();
+const ogMime = ({ webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' } as Record<string, string>)[ogExt ?? ''];
 
-/* Serialised with JSON.stringify, never by hand. A literal newline inside a
-   JSON string literal makes Google discard the entire block, silently, and a
-   presence check still passes on it. bin/check-seo.mjs re-parses what we emit. */
-const jsonld = JSON.stringify(graph);
+/* One @graph per page: the business, the website, this WebPage, and the
+   page-specific nodes. The WebPage used to be a second, separate ld+json
+   block, so its isPartOf/about pointers crossed block boundaries and nothing
+   tied it to the page's BreadcrumbList. In one graph every {"@id"} reference
+   resolves inside the same block, and the page names its own breadcrumb
+   trail — bin/check-seo.mjs fails the build on any reference that does not. */
+const breadcrumbNode = schema.find((n) => n['@type'] === 'BreadcrumbList');
 
-const webPage = JSON.stringify({
-  '@context': 'https://schema.org',
+const webPageNode = {
   '@type': 'WebPage',
   '@id': canonical,
   url: canonical,
@@ -82,7 +97,18 @@ const webPage = JSON.stringify({
   about: { '@id': businessId },
   inLanguage: 'en-CA',
   primaryImageOfPage: ogImage,
-});
+  ...(breadcrumbNode?.['@id'] ? { breadcrumb: { '@id': breadcrumbNode['@id'] } } : {}),
+};
+
+const graph = {
+  '@context': 'https://schema.org',
+  '@graph': [businessNode, websiteNode, webPageNode, ...schema],
+};
+
+/* Serialised with JSON.stringify, never by hand. A literal newline inside a
+   JSON string literal makes Google discard the entire block, silently, and a
+   presence check still passes on it. bin/check-seo.mjs re-parses what we emit. */
+const jsonld = JSON.stringify(graph);
 ---
 <title>{title}</title>
 <meta name="description" content={description} />
@@ -100,14 +126,17 @@ const webPage = JSON.stringify({
 <meta property="og:description" content={description} />
 <meta property="og:url" content={canonical} />
 <meta property="og:image" content={ogImage} />
-<meta property="og:image:alt" content={title} />
+{ogMime && <meta property="og:image:type" content={ogMime} />}
+{ogEntry && <meta property="og:image:width" content={String(ogEntry.w)} />}
+{ogEntry && <meta property="og:image:height" content={String(ogEntry.h)} />}
+<meta property="og:image:alt" content={ogAlt} />
 
 <meta name="twitter:card" content={site.twitterCard} />
 <meta name="twitter:title" content={title} />
 <meta name="twitter:description" content={description} />
 <meta name="twitter:image" content={ogImage} />
+<meta name="twitter:image:alt" content={ogAlt} />
 
 {site.verification.map((v) => <meta name={v.name} content={v.content} />)}
 
 <script type="application/ld+json" is:inline set:html={jsonld} />
-<script type="application/ld+json" is:inline set:html={webPage} />
