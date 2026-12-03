@@ -90,6 +90,12 @@ export const site = {
      format some link-preview fetchers (messaging apps, older LinkedIn) skip,
      leaving the card with no picture. Same address the production site uses. */
   defaultOgImage: `${siteUrl}/og-image.jpg`,
+  /* Its pixel size and a description of what it shows. The image is served
+     from public/, not the Backblaze manifest, so Seo.astro cannot look its
+     size up there; bin/check-seo.mjs reads the built file's JPEG header and
+     fails the build if these numbers ever stop matching it. */
+  defaultOgImageSize: { w: 1200, h: 630 },
+  defaultOgImageAlt: 'Stone-clad house with arched windows and turrets, lit up at dusk',
   logo: `${IMAGE_HOST}/2024/12/Brians-Masonry-Logo-Only0-e1737996026967.webp`,
   locale: 'en_CA',
   twitterCard: 'summary_large_image',

@@ -52,6 +52,22 @@ const attr = (html, re) => {
   return m ? decode(m[1]).trim() : null;
 };
 
+const SITE = 'https://briansmasonry.net';
+
+/* Pixel size from a PNG IHDR or a JPEG SOF marker; null for anything else. */
+const imageSize = (b) => {
+  if (b.length > 24 && b.readUInt32BE(0) === 0x89504e47) return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
+  for (let i = 2; i + 9 < b.length; ) {
+    if (b[i] !== 0xff) return null;
+    const m = b[i + 1];
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc)
+      return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) };
+    i += 2 + b.readUInt16BE(i + 2);
+  }
+  return null;
+};
+
 const TITLE = /<title[^>]*>([\s\S]*?)<\/title>/i;
 const DESC = /<meta[^>]+name="description"[^>]+content="([^"]*)"/i;
 const CANON = /<link[^>]+rel="canonical"[^>]+href="([^"]*)"/i;
@@ -128,6 +144,19 @@ for (const f of walk(dist)) {
   const ogH = attr(html, meta('og:image:height'));
   if ((ogW || ogH) && !(/^\d+$/.test(ogW ?? '') && /^\d+$/.test(ogH ?? '')))
     fails.push([rel, `og:image:width/height must both be whole numbers — got ${ogW} x ${ogH}`]);
+
+  /* A share image served from this build must declare its size, and the size
+     must be the file's real one. Read from the JPEG/PNG header in dist/, so a
+     hand-typed width/height (seo.config.ts defaultOgImageSize) cannot drift
+     from the picture it describes. */
+  const ogImg = attr(html, meta('og:image'));
+  if (ogImg?.startsWith(`${SITE}/`)) {
+    const file = join(dist, decodeURIComponent(ogImg.slice(SITE.length + 1)));
+    const size = existsSync(file) ? imageSize(readFileSync(file)) : null;
+    if (!size) fails.push([rel, `og:image ${ogImg} — no such JPEG/PNG in this build`]);
+    else if (ogW !== String(size.w) || ogH !== String(size.h))
+      fails.push([rel, `og:image:width/height ${ogW} x ${ogH} — the file is ${size.w} x ${size.h}`]);
+  }
 
   /* Duplicate titles and descriptions across pages are the classic thin-site
      signal. Report the collision, name both pages. */

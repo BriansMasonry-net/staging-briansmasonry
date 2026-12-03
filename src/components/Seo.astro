@@ -70,7 +70,12 @@ if (!/^https?:\/\//.test(ogImage)) fail(`ogImage must be an absolute URL — got
    WordPress recorded for each upload), never typed by hand. An image outside
    the manifest simply goes out without them, as before. */
 const ogKey = ogImage.startsWith(`${IMAGE_HOST}/`) ? ogImage.slice(IMAGE_HOST.length + 1) : null;
-const ogEntry = ogKey ? (manifest as Record<string, { w: number; h: number }>)[ogKey] : undefined;
+const ogEntry = ogKey
+  ? (manifest as Record<string, { w: number; h: number }>)[ogKey]
+  : ogImage === site.defaultOgImage ? site.defaultOgImageSize : undefined;
+/* The alt text describes the picture, not the page; the page title is only the
+   fallback for a page-specific image that has no description of its own. */
+const ogAlt = ogImage === site.defaultOgImage ? site.defaultOgImageAlt : title;
 const ogExt = ogImage.split('?')[0].split('.').pop()?.toLowerCase();
 const ogMime = ({ webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' } as Record<string, string>)[ogExt ?? ''];
 
@@ -124,12 +129,13 @@ const jsonld = JSON.stringify(graph);
 {ogMime && <meta property="og:image:type" content={ogMime} />}
 {ogEntry && <meta property="og:image:width" content={String(ogEntry.w)} />}
 {ogEntry && <meta property="og:image:height" content={String(ogEntry.h)} />}
-<meta property="og:image:alt" content={title} />
+<meta property="og:image:alt" content={ogAlt} />
 
 <meta name="twitter:card" content={site.twitterCard} />
 <meta name="twitter:title" content={title} />
 <meta name="twitter:description" content={description} />
 <meta name="twitter:image" content={ogImage} />
+<meta name="twitter:image:alt" content={ogAlt} />
 
 {site.verification.map((v) => <meta name={v.name} content={v.content} />)}
 
