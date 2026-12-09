@@ -47,6 +47,11 @@ export const business = {
   legalName: "Brian's Masonry",
   phone: '+1-416-244-4113',
   phoneDisplay: '(416) 244-4113',
+  /* One click-to-call href sitewide, E.164 with the country code. The header
+     and thank-you page had tel:4162444113 (no +1) while the footer had
+     tel:+1-416-244-4113; Ads call reporting and some dialers treat those as
+     different numbers. */
+  phoneHref: 'tel:+14162444113',
   email: 'briansmasonry@ymail.com',
   street: '221 Todd Baylis Blvd',
   locality: 'York',
@@ -57,17 +62,19 @@ export const business = {
   /* Footer: "Monday - Friday 8 AM - 10 PM" */
   hours: [{ days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], opens: '08:00', closes: '22:00' }],
   foundingBlurb: 'over 20 years',
-  /* The four HomeStars badges on the homepage. Factual, so safe as `award`. */
+  /* The HomeStars "Best of" badges on the homepage. "HomeStars Verified" is
+     also a badge there, but it is a profile verification, not an award, so it
+     is not listed as `award`. */
   awards: [
     'HomeStars Best of Award Winner 2024',
     'HomeStars Best of Award Winner 2023',
     'HomeStars Best of Award Winner 2022',
-    'HomeStars Verified',
   ],
-  areaServed: [
-    'Toronto', 'York', 'North York', 'Etobicoke', 'Scarborough', 'East York',
-    'Mississauga', 'Brampton', 'Vaughan', 'Markham', 'Richmond Hill', 'Oakville',
-  ],
+  /* Only places the pages themselves name (address locality York; Toronto,
+     Etobicoke and Mississauga on the chimney page; "the GTA" everywhere).
+     Structured data must match visible content — the earlier list of twelve
+     cities named eight that appear nowhere on the site. */
+  areaServed: ['Toronto', 'York', 'Etobicoke', 'Mississauga'],
 };
 
 /* NOTE — deliberately absent: aggregateRating and Review.
