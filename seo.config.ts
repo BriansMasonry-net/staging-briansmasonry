@@ -57,17 +57,17 @@ export const business = {
   /* Footer: "Monday - Friday 8 AM - 10 PM" */
   hours: [{ days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], opens: '08:00', closes: '22:00' }],
   foundingBlurb: 'over 20 years',
-  /* The four HomeStars badges on the homepage. Factual, so safe as `award`. */
+  /* The three HomeStars "Best of" badges on the homepage. Factual, so safe as
+     `award`. The fourth badge ("HomeStars verified") is a verification mark,
+     not an award, so it is not listed. */
   awards: [
     'HomeStars Best of Award Winner 2024',
     'HomeStars Best of Award Winner 2023',
     'HomeStars Best of Award Winner 2022',
-    'HomeStars Verified',
   ],
-  areaServed: [
-    'Toronto', 'York', 'North York', 'Etobicoke', 'Scarborough', 'East York',
-    'Mississauga', 'Brampton', 'Vaughan', 'Markham', 'Richmond Hill', 'Oakville',
-  ],
+  /* Only places the page copy names (York, Toronto, Etobicoke, Mississauga);
+     "the GTA" is emitted separately as an AdministrativeArea. */
+  areaServed: ['Toronto', 'York', 'Etobicoke', 'Mississauga'],
 };
 
 /* NOTE — deliberately absent: aggregateRating and Review.
@@ -128,7 +128,10 @@ export const businessNode = {
   hasMap: business.mapUrl,
   openingHoursSpecification: openingHours,
   award: business.awards,
-  areaServed: business.areaServed.map((n) => ({ '@type': 'City', name: n })),
+  areaServed: [
+    ...business.areaServed.map((n) => ({ '@type': 'City', name: n })),
+    { '@type': 'AdministrativeArea', name: 'Greater Toronto Area' },
+  ],
   description:
     "Masonry contractor serving York and the Greater Toronto Area for over 20 years. " +
     'Chimney repair and rebuilds, brick repair and restoration, tuck-pointing and repointing, ' +
@@ -183,7 +186,10 @@ export function service(opts: {
     serviceType: opts.serviceType ?? opts.name,
     description: opts.description,
     provider: { '@id': businessId },
-    areaServed: business.areaServed.map((n) => ({ '@type': 'City', name: n })),
+    areaServed: [
+    ...business.areaServed.map((n) => ({ '@type': 'City', name: n })),
+    { '@type': 'AdministrativeArea', name: 'Greater Toronto Area' },
+  ],
     ...(opts.offers && {
       hasOfferCatalog: {
         '@type': 'OfferCatalog',
