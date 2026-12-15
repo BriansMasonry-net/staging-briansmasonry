@@ -104,6 +104,30 @@ History: the Worker first served only staging.briansmasonry.net (verified 22
 October 2026; see docs/review-2026-10-22/REVIEW.md). The client's domain was
 attached at cutover.
 
+**Observed 2026-12-15 — the paragraphs above no longer match what is running.
+Check all three before any deploy from this repo:**
+
+- The Cloudflare account's Workers custom-domain list shows
+  `staging-briansmasonry` attached to `staging.briansmasonry.net` only. The
+  apex `briansmasonry.net` is not attached to this Worker, yet `wrangler.jsonc`
+  still declares it as a custom domain, so a `wrangler deploy` from this config
+  would try to attach the client's production domain.
+- https://briansmasonry.net/ answers with a 13-address Astro build that is not
+  in this repository on any branch: /about/, /contact/, /our-work/,
+  /service-areas/, /concrete-interlock/, /parging-foundations/,
+  /steps-porches/ and /stone-flagstone/ exist there and not here, and its
+  titles and copy differ ("since 1996", Dundalk). Deploying `main` onto the
+  apex would replace that site with this six-page build and 404 every one of
+  those addresses.
+- Public DNS has no record for `staging.briansmasonry.net` or
+  `img.briansmasonry.net`, and the deploy account's API token cannot see a
+  `briansmasonry.net` zone. Staging cannot be checked from outside,
+  and every image this build references from `img.briansmasonry.net` fails
+  until that record exists.
+
+Until the owner confirms which source the live site is built from, treat
+`main` here as not-production and do not merge to it expecting a live deploy.
+
 `wrangler.jsonc` sets `workers_dev: false` and `preview_urls: false` — without
 them every deploy publishes the client's unfinished site on a public
 `*.workers.dev` URL.
