@@ -30,8 +30,10 @@ export default defineConfig({
          a noindexed address must not be advertised in the sitemap. */
       // /admin/ is Harjit's private quote list, served on demand behind a login.
       filter: (page) => !page.endsWith('/thank-you/') && !new URL(page).pathname.startsWith('/admin/'),
+      /* No lastmod: a build-time timestamp marks every address as changed on
+         every deploy, which tells crawlers nothing and teaches them to ignore
+         the field. Leave it out until it can come from real edit dates. */
       serialize(item) {
-        item.lastmod = new Date().toISOString();
         if (item.url === 'https://briansmasonry.net/') {
           item.changefreq = 'weekly';
           item.priority = 1.0;
