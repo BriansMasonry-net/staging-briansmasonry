@@ -39,6 +39,8 @@
 User-agent: *
 Content-Signal: search=yes,ai-train=no,use=reference
 Allow: /
+# Form endpoint (POST only); the live robots.txt already disallows it.
+Disallow: /api/
 
 User-agent: Amazonbot
 Disallow: /
