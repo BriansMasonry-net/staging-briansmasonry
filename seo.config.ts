@@ -57,17 +57,20 @@ export const business = {
   /* Footer: "Monday - Friday 8 AM - 10 PM" */
   hours: [{ days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], opens: '08:00', closes: '22:00' }],
   foundingBlurb: 'over 20 years',
-  /* The four HomeStars badges on the homepage. Factual, so safe as `award`. */
+  /* The three HomeStars Best of Award badges on the homepage. Factual, so safe as `award`. */
   awards: [
     'HomeStars Best of Award Winner 2024',
     'HomeStars Best of Award Winner 2023',
     'HomeStars Best of Award Winner 2022',
-    'HomeStars Verified',
   ],
-  areaServed: [
-    'Toronto', 'York', 'North York', 'Etobicoke', 'Scarborough', 'East York',
-    'Mississauga', 'Brampton', 'Vaughan', 'Markham', 'Richmond Hill', 'Oakville',
-  ],
+  /* 'HomeStars Verified' is also shown on the homepage, but it is a
+     verification badge, not an award, so it is not listed as `award`. */
+  /* Only places the site itself names: "York and the GTA" (homepage)
+     and "Toronto, Etobicoke, Mississauga, and the entire GTA" (chimney page).
+     The earlier list also carried eight cities that appear nowhere on the
+     site; structured data should not claim more than the page does. */
+  areaServed: ['York', 'Toronto', 'Etobicoke', 'Mississauga'],
+  areaServedRegion: 'Greater Toronto Area',
 };
 
 /* NOTE — deliberately absent: aggregateRating and Review.
@@ -102,6 +105,11 @@ const address = {
   addressCountry: business.country,
 };
 
+const areaServed = [
+  ...business.areaServed.map((n) => ({ '@type': 'City', name: n })),
+  { '@type': 'Place', name: business.areaServedRegion },
+];
+
 const openingHours = business.hours.map((h) => ({
   '@type': 'OpeningHoursSpecification',
   dayOfWeek: h.days,
@@ -128,7 +136,7 @@ export const businessNode = {
   hasMap: business.mapUrl,
   openingHoursSpecification: openingHours,
   award: business.awards,
-  areaServed: business.areaServed.map((n) => ({ '@type': 'City', name: n })),
+  areaServed,
   description:
     "Masonry contractor serving York and the Greater Toronto Area for over 20 years. " +
     'Chimney repair and rebuilds, brick repair and restoration, tuck-pointing and repointing, ' +
@@ -183,7 +191,7 @@ export function service(opts: {
     serviceType: opts.serviceType ?? opts.name,
     description: opts.description,
     provider: { '@id': businessId },
-    areaServed: business.areaServed.map((n) => ({ '@type': 'City', name: n })),
+    areaServed,
     ...(opts.offers && {
       hasOfferCatalog: {
         '@type': 'OfferCatalog',
