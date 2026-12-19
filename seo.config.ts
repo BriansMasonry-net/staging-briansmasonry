@@ -46,6 +46,9 @@ export const business = {
   name: "Brian's Masonry",
   legalName: "Brian's Masonry",
   phone: '+1-416-244-4113',
+  /* One tel: href for every click-to-call link: E.164, no separators. The
+     links used to mix tel:4162444113 (no country code) and tel:+1-416-244-4113. */
+  phoneHref: 'tel:+14162444113',
   phoneDisplay: '(416) 244-4113',
   email: 'briansmasonry@ymail.com',
   street: '221 Todd Baylis Blvd',
@@ -62,13 +65,19 @@ export const business = {
     'HomeStars Best of Award Winner 2024',
     'HomeStars Best of Award Winner 2023',
     'HomeStars Best of Award Winner 2022',
-    'HomeStars Verified',
+    /* "HomeStars Verified" removed: the homepage shows it as a verification
+       badge (alt "HomeStars verified badge"), not an award. */
   ],
-  areaServed: [
-    'Toronto', 'York', 'North York', 'Etobicoke', 'Scarborough', 'East York',
-    'Mississauga', 'Brampton', 'Vaughan', 'Markham', 'Richmond Hill', 'Oakville',
-  ],
+  /* Only places the site itself names. North York, Scarborough, East York,
+     Brampton, Vaughan, Markham, Richmond Hill and Oakville were listed here
+     but appear on no page; structured data must match visible content. */
+  areaServed: ['Toronto', 'York', 'Etobicoke', 'Mississauga'],
 };
+
+const areaServedLd = [
+  ...business.areaServed.map((n) => ({ '@type': 'City', name: n })),
+  { '@type': 'Place', name: 'Greater Toronto Area' },
+];
 
 /* NOTE — deliberately absent: aggregateRating and Review.
    The homepage testimonials carry no verifiable source and no star rating, and
@@ -128,7 +137,7 @@ export const businessNode = {
   hasMap: business.mapUrl,
   openingHoursSpecification: openingHours,
   award: business.awards,
-  areaServed: business.areaServed.map((n) => ({ '@type': 'City', name: n })),
+  areaServed: areaServedLd,
   description:
     "Masonry contractor serving York and the Greater Toronto Area for over 20 years. " +
     'Chimney repair and rebuilds, brick repair and restoration, tuck-pointing and repointing, ' +
@@ -183,7 +192,7 @@ export function service(opts: {
     serviceType: opts.serviceType ?? opts.name,
     description: opts.description,
     provider: { '@id': businessId },
-    areaServed: business.areaServed.map((n) => ({ '@type': 'City', name: n })),
+    areaServed: areaServedLd,
     ...(opts.offers && {
       hasOfferCatalog: {
         '@type': 'OfferCatalog',

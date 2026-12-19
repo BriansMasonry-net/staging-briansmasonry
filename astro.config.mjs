@@ -31,7 +31,8 @@ export default defineConfig({
       // /admin/ is Harjit's private quote list, served on demand behind a login.
       filter: (page) => !page.endsWith('/thank-you/') && !new URL(page).pathname.startsWith('/admin/'),
       serialize(item) {
-        item.lastmod = new Date().toISOString();
+        /* No lastmod: stamping every URL with the build time tells crawlers
+           every page changed on every deploy, so they learn to ignore it. */
         if (item.url === 'https://briansmasonry.net/') {
           item.changefreq = 'weekly';
           item.priority = 1.0;
