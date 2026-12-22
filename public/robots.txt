@@ -39,6 +39,8 @@
 User-agent: *
 Content-Signal: search=yes,ai-train=no,use=reference
 Allow: /
+# The estimate form's endpoint. Not a page; nothing here to crawl.
+Disallow: /api/
 
 User-agent: Amazonbot
 Disallow: /
